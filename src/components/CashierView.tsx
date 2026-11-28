@@ -86,7 +86,10 @@ export const CashierView: React.FC<CashierViewProps> = ({
         setActiveCustomerStamps(res.data.activeStamps);
         setUsedCustomerStamps(res.data.usedStamps ?? []);
         setUnlockedCustomerRewards(res.data.unlockedRewards);
-        const msg = `Verified live QR for ${res.data.customer.name} (+91 ${res.data.customer.phone}) · ${res.data.activeStamps.length}/${settings.stampsNeeded} active stamps.`;
+        const identity = res.data.customer.phone
+          ? `+91 ${res.data.customer.phone}`
+          : (res.data.customer.email || 'Google Account');
+        const msg = `Verified live QR for ${res.data.customer.name} (${identity}) · ${res.data.activeStamps.length}/${settings.stampsNeeded} active stamps.`;
         setBanner({ type: 'success', message: msg });
         return { ok: true, message: msg };
       }
@@ -334,7 +337,7 @@ export const CashierView: React.FC<CashierViewProps> = ({
                     {scannedCustomer.name}
                   </h2>
                   <p className="text-xs text-[#7B3519] tabular-nums mt-0.5">
-                    +91 {scannedCustomer.phone}
+                    {scannedCustomer.phone ? `+91 ${scannedCustomer.phone}` : (scannedCustomer.email || 'Google Account')}
                   </p>
                 </div>
               </div>

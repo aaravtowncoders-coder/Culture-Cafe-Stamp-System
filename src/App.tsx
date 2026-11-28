@@ -38,6 +38,7 @@ const DEFAULT_AUTH_STATUS: AuthStatusPayload = {
   cashierCount: 0,
   maxCashiers: CULTURE_CAFE_THEME.defaults.maxStaffAccounts,
   cafeName: CULTURE_CAFE_THEME.brand.name,
+  googleClientId: null,
 };
 
 export default function App() {
@@ -145,6 +146,17 @@ export default function App() {
     return { ok: true };
   };
 
+  const handleGoogleAuth = async (
+    idToken: string,
+    role: SessionRole,
+    mode: 'login' | 'signup' | 'bootstrap'
+  ) => {
+    const res = await cafeApi.loginWithGoogle(idToken, role, mode);
+    if (!res.ok || !res.data) return { ok: false, error: res.error };
+    await establishSingleSession(res.data.session);
+    return { ok: true };
+  };
+
   // ==========================================================================
   // SHARED COUNTER HANDLERS (FOR CASHIER AND OWNER COUNTER TAB)
   // ==========================================================================
@@ -242,6 +254,7 @@ export default function App() {
             onCashierLogin={handleCashierLogin}
             onOwnerLogin={handleOwnerLogin}
             onBootstrapOwners={handleBootstrapOwners}
+            onGoogleAuth={handleGoogleAuth}
           />
         ) : session.role === 'customer' && customerData ? (
           <CustomerView

@@ -32,6 +32,11 @@ import {
   verifySecret,
   verifyServerQrToken,
 } from './authCrypto.ts';
+import {
+  authenticateGoogleUser,
+  getGoogleClientId,
+  type VerifiedGoogleUser,
+} from './googleAuth.ts';
 
 export type SessionRole = 'customer' | 'cashier' | 'owner';
 
@@ -40,6 +45,7 @@ export interface ServerStaffRecord extends StaffMember {
   failedAttempts: number;
   lockedUntil: string;
   envManaged?: boolean;
+  googleSub?: string;
 }
 
 export interface ActiveSession {
@@ -67,6 +73,7 @@ export interface PublicCustomer {
   cafeId: string;
   name: string;
   phone: string;
+  email?: string;
   createdAt: string;
 }
 
@@ -109,6 +116,7 @@ function sanitizeCustomer(c: Customer): PublicCustomer {
     cafeId: c.cafeId,
     name: c.name,
     phone: c.phone,
+    email: c.email,
     createdAt: c.createdAt,
   };
 }
@@ -239,6 +247,7 @@ export class CafeServerStore {
     cashierCount: number;
     maxCashiers: number;
     cafeName: string;
+    googleClientId: string | null;
   } {
     return {
       ownerBootstrapRequired: this.isOwnerBootstrapRequired(),
@@ -247,6 +256,7 @@ export class CafeServerStore {
       cashierCount: this.state.staff.filter((s) => s.role === 'cashier').length,
       maxCashiers: MAX_CASHIERS,
       cafeName: CULTURE_CAFE_THEME.brand.name,
+      googleClientId: getGoogleClientId(),
     };
   }
 
@@ -292,6 +302,29 @@ export class CafeServerStore {
       this.sessions.delete(token);
     }
     return { ok: true, status: 200, data: { loggedOut: true } };
+  }
+
+  public loginWithGoogle(params: {
+    existingToken?: string | null;
+    role: SessionRole;
+    mode?: 'login' | 'signup' | 'bootstrap';
+    googleUser: VerifiedGoogleUser;
+  }): StoreResult<Record<string, unknown>> {
+    return authenticateGoogleUser({
+      state: this.state,
+      isOwnerBootstrapRequired: () => this.isOwnerBootstrapRequired(),
+      existingToken: params.existingToken,
+      checkNoActiveSession: (tok) => this.assertNoActiveSession(tok) as { ok: false; status: number; error: string } | null,
+      role: params.role,
+      mode: params.mode,
+      googleUser: params.googleUser,
+      createSession: (r, id, name, ident) => this.createSession(r, id, name, ident),
+      onPersistCustomer: () => {},
+      onPersistStaff: () => {},
+      onPersistStamp: () => {},
+      onPersistAudit: () => {},
+      onAfterMutate: () => this.persist(),
+    });
   }
 
   // ============================================================================

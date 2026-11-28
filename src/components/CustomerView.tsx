@@ -184,7 +184,7 @@ export const CustomerView: React.FC<CustomerViewProps> = ({
                 {customer.name}
               </h2>
               <p className="text-xs text-[#7B3519] tabular-nums">
-                +91 {customer.phone} · Loyalty Member
+                {customer.phone ? `+91 ${customer.phone}` : (customer.email || 'Google Account')} · Loyalty Member
               </p>
             </div>
           </div>

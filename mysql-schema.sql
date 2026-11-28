@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS staff (
   role            ENUM('cashier', 'owner') NOT NULL,
   is_active       BOOLEAN NOT NULL DEFAULT TRUE,
   password_hash   VARCHAR(512) NOT NULL,
+  google_sub      VARCHAR(255) DEFAULT NULL,
   failed_attempts INT NOT NULL DEFAULT 0,
   locked_until    VARCHAR(64) NOT NULL DEFAULT '',
   env_managed     BOOLEAN DEFAULT FALSE,
@@ -44,13 +45,17 @@ CREATE TABLE IF NOT EXISTS customers (
   id              VARCHAR(64) PRIMARY KEY,
   cafe_id         VARCHAR(64) NOT NULL DEFAULT 'culture-cafe',
   name            VARCHAR(80) NOT NULL,
-  phone           VARCHAR(10) NOT NULL,
-  pin_hash        VARCHAR(512) NOT NULL,
+  phone           VARCHAR(10) DEFAULT NULL,
+  email           VARCHAR(255) DEFAULT NULL,
+  google_sub      VARCHAR(255) DEFAULT NULL,
+  pin_hash        VARCHAR(512) NOT NULL DEFAULT '',
   failed_attempts INT NOT NULL DEFAULT 0,
   locked_until    VARCHAR(64) NOT NULL DEFAULT '',
   created_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   owner_uid       VARCHAR(128) NOT NULL DEFAULT 'culture-cafe-owner',
   UNIQUE KEY uq_cafe_phone (cafe_id, phone),
+  UNIQUE KEY uq_cafe_customer_email (cafe_id, email),
+  UNIQUE KEY uq_cafe_customer_google (cafe_id, google_sub),
   INDEX idx_customers_phone (phone)
 ) ENGINE=InnoDB;
 

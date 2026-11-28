@@ -23,6 +23,8 @@ export interface Customer {
   cafeId: string;
   name: string;
   phone: string;
+  email?: string;
+  googleSub?: string;
   pinHash: string;
   failedAttempts: number;
   lockedUntil: string; // ISO string or ''

@@ -349,3 +349,186 @@ test('Culture Cafe full-stack auth, 2-owner setup, single-login enforcement, QR 
   assert.equal(locked.status, 429);
 });
 
+test('Google Sign-In enforces role access across Customer, Cashier, and Owner portals', async (t) => {
+  const store = new CafeServerStore(null);
+  const tokenMap: Record<string, { sub: string; email: string; name: string }> = {
+    'valid-google-owner-token-12345': {
+      sub: 'g-sub-owner-1',
+      email: 'owner.google@culturecafe.in',
+      name: 'Aarav Google Owner',
+    },
+    'valid-google-cashier-token-12345': {
+      sub: 'g-sub-cashier-1',
+      email: 'cashier.google@culturecafe.in',
+      name: 'Riya Google Cashier',
+    },
+    'valid-google-customer-token-12345': {
+      sub: 'g-sub-cust-1',
+      email: 'customer.google@gmail.com',
+      name: 'Ananya Google',
+    },
+    'valid-google-intruder-token-12345': {
+      sub: 'g-sub-intruder-1',
+      email: 'stranger@gmail.com',
+      name: 'Random Stranger',
+    },
+  };
+
+  const app = createApp(store, {
+    googleClientId: 'test-google-client-id.apps.googleusercontent.com',
+    verifyGoogleToken: async (idToken) => {
+      const user = tokenMap[idToken];
+      if (!user) throw new Error('Invalid Google ID token.');
+      return user;
+    },
+  });
+
+  const server = await new Promise<ReturnType<typeof app.listen>>((resolve) => {
+    const s = app.listen(0, '127.0.0.1', () => resolve(s));
+  });
+  t.after(() => {
+    server.close();
+  });
+
+  const { port } = server.address() as AddressInfo;
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  // 1. auth/status exposes configured googleClientId
+  const statusRes = await reqJson<{ googleClientId: string | null }>(baseUrl, '/api/auth/status');
+  assert.equal(statusRes.status, 200);
+  assert.equal(statusRes.body.data?.googleClientId, 'test-google-client-id.apps.googleusercontent.com');
+
+  // 2. Owner bootstrap with Google claims Primary Owner cleanly
+  const ownerBoot = await reqJson<{
+    session: { token: string; role: string };
+    staff: { email: string; role: string };
+  }>(baseUrl, '/api/auth/google', {
+    method: 'POST',
+    body: {
+      idToken: 'valid-google-owner-token-12345',
+      role: 'owner',
+      mode: 'bootstrap',
+    },
+  });
+  assert.equal(ownerBoot.status, 201);
+  assert.equal(ownerBoot.body.data?.staff.email, 'owner.google@culturecafe.in');
+  const ownerTok = ownerBoot.body.data!.session.token;
+
+  // Owner adds authorized Cashier Gmail
+  const addCashier = await reqJson(baseUrl, '/api/owner/staff', {
+    method: 'POST',
+    token: ownerTok,
+    body: {
+      name: 'Riya Google Cashier',
+      email: 'cashier.google@culturecafe.in',
+      password: 'tempPass123!',
+      role: 'cashier',
+    },
+  });
+  assert.equal(addCashier.status, 201);
+  await reqJson(baseUrl, '/api/auth/logout', { method: 'POST', token: ownerTok });
+
+  // 3. Random stranger CANNOT sign in as Owner or Cashier via Google (must fail 403)
+  const strangerOwner = await reqJson(baseUrl, '/api/auth/google', {
+    method: 'POST',
+    body: {
+      idToken: 'valid-google-intruder-token-12345',
+      role: 'owner',
+      mode: 'login',
+    },
+  });
+  assert.equal(strangerOwner.status, 403);
+
+  const strangerBootstrap = await reqJson(baseUrl, '/api/auth/google', {
+    method: 'POST',
+    body: {
+      idToken: 'valid-google-intruder-token-12345',
+      role: 'owner',
+      mode: 'bootstrap',
+    },
+  });
+  assert.equal(strangerBootstrap.status, 403);
+
+  const strangerCashier = await reqJson(baseUrl, '/api/auth/google', {
+    method: 'POST',
+    body: {
+      idToken: 'valid-google-intruder-token-12345',
+      role: 'cashier',
+      mode: 'login',
+    },
+  });
+  assert.equal(strangerCashier.status, 403);
+
+  // 4. Invalid token rejected with 401
+  const badToken = await reqJson(baseUrl, '/api/auth/google', {
+    method: 'POST',
+    body: {
+      idToken: 'forged-google-token-abcdefg12345',
+      role: 'customer',
+      mode: 'login',
+    },
+  });
+  assert.equal(badToken.status, 401);
+
+  // 5. Authorized Owner and Cashier can log in with Google
+  const ownerReLogin = await reqJson<{ session: { token: string; role: string } }>(
+    baseUrl,
+    '/api/auth/google',
+    {
+      method: 'POST',
+      body: { idToken: 'valid-google-owner-token-12345', role: 'owner', mode: 'login' },
+    }
+  );
+  assert.equal(ownerReLogin.status, 200);
+  assert.equal(ownerReLogin.body.data?.session.role, 'owner');
+  await reqJson(baseUrl, '/api/auth/logout', {
+    method: 'POST',
+    token: ownerReLogin.body.data!.session.token,
+  });
+
+  const cashierLogin = await reqJson<{ session: { token: string; role: string } }>(
+    baseUrl,
+    '/api/auth/google',
+    {
+      method: 'POST',
+      body: { idToken: 'valid-google-cashier-token-12345', role: 'cashier', mode: 'login' },
+    }
+  );
+  assert.equal(cashierLogin.status, 200);
+  assert.equal(cashierLogin.body.data?.session.role, 'cashier');
+  await reqJson(baseUrl, '/api/auth/logout', {
+    method: 'POST',
+    token: cashierLogin.body.data!.session.token,
+  });
+
+  // 6. Customer signs up via Google -> gets 1 Welcome Stamp, and repeat Google login reuses account
+  const custSignup = await reqJson<{
+    session: { token: string; userId: string };
+    customer: { id: string; email: string };
+  }>(baseUrl, '/api/auth/google', {
+    method: 'POST',
+    body: { idToken: 'valid-google-customer-token-12345', role: 'customer', mode: 'signup' },
+  });
+  assert.equal(custSignup.status, 201);
+  assert.equal(custSignup.body.data?.customer.email, 'customer.google@gmail.com');
+  const gCustToken = custSignup.body.data!.session.token;
+  const gCustId = custSignup.body.data!.customer.id;
+
+  const custDash = await reqJson<{ stamps: Array<{ isWelcome: boolean }> }>(
+    baseUrl,
+    '/api/customer/me',
+    { token: gCustToken }
+  );
+  assert.equal(custDash.status, 200);
+  assert.equal(custDash.body.data?.stamps.length, 1);
+  assert.equal(custDash.body.data?.stamps[0].isWelcome, true);
+  await reqJson(baseUrl, '/api/auth/logout', { method: 'POST', token: gCustToken });
+
+  const custRelogin = await reqJson<{ customer: { id: string } }>(baseUrl, '/api/auth/google', {
+    method: 'POST',
+    body: { idToken: 'valid-google-customer-token-12345', role: 'customer', mode: 'login' },
+  });
+  assert.equal(custRelogin.status, 200);
+  assert.equal(custRelogin.body.data?.customer.id, gCustId);
+});
+

@@ -38,6 +38,11 @@ import {
   verifySecret,
   verifyServerQrToken,
 } from './authCrypto.ts';
+import {
+  authenticateGoogleUser,
+  getGoogleClientId,
+  type VerifiedGoogleUser,
+} from './googleAuth.ts';
 import type { ActiveSession, PublicCustomer, PublicStaffMember, ServerStaffRecord, SessionRole, StoreResult } from './store.ts';
 
 // Re-export types used by server.ts
@@ -84,6 +89,7 @@ function sanitizeCustomer(c: Customer): PublicCustomer {
     cafeId: c.cafeId,
     name: c.name,
     phone: c.phone,
+    email: c.email,
     createdAt: c.createdAt,
   };
 }
@@ -201,6 +207,7 @@ export class MysqlCafeServerStore {
         role ENUM('cashier', 'owner') NOT NULL,
         is_active BOOLEAN NOT NULL DEFAULT TRUE,
         password_hash VARCHAR(512) NOT NULL,
+        google_sub VARCHAR(255) DEFAULT NULL,
         failed_attempts INT NOT NULL DEFAULT 0,
         locked_until VARCHAR(64) NOT NULL DEFAULT '',
         env_managed BOOLEAN DEFAULT FALSE,
@@ -213,13 +220,17 @@ export class MysqlCafeServerStore {
         id VARCHAR(64) PRIMARY KEY,
         cafe_id VARCHAR(64) NOT NULL DEFAULT 'culture-cafe',
         name VARCHAR(80) NOT NULL,
-        phone VARCHAR(10) NOT NULL,
-        pin_hash VARCHAR(512) NOT NULL,
+        phone VARCHAR(10) DEFAULT NULL,
+        email VARCHAR(255) DEFAULT NULL,
+        google_sub VARCHAR(255) DEFAULT NULL,
+        pin_hash VARCHAR(512) NOT NULL DEFAULT '',
         failed_attempts INT NOT NULL DEFAULT 0,
         locked_until VARCHAR(64) NOT NULL DEFAULT '',
         created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
         owner_uid VARCHAR(128) NOT NULL DEFAULT 'culture-cafe-owner',
         UNIQUE KEY uq_cafe_phone (cafe_id, phone),
+        UNIQUE KEY uq_cafe_customer_email (cafe_id, email),
+        UNIQUE KEY uq_cafe_customer_google (cafe_id, google_sub),
         INDEX idx_customers_phone (phone)
       ) ENGINE=InnoDB`,
       `CREATE TABLE IF NOT EXISTS reward_pool (
@@ -296,6 +307,36 @@ export class MysqlCafeServerStore {
     for (const sql of ddlStatements) {
       await this.pool.query(sql);
     }
+
+    // Safe idempotent migrations for pre-existing tables created before Google Sign-In columns
+    await this.ensureColumn('staff', 'google_sub', 'VARCHAR(255) DEFAULT NULL');
+    await this.ensureColumn('customers', 'email', 'VARCHAR(255) DEFAULT NULL');
+    await this.ensureColumn('customers', 'google_sub', 'VARCHAR(255) DEFAULT NULL');
+    await this.pool.query('ALTER TABLE customers MODIFY COLUMN phone VARCHAR(10) DEFAULT NULL');
+    await this.ensureIndex('customers', 'uq_cafe_customer_email', 'UNIQUE KEY uq_cafe_customer_email (cafe_id, email)');
+    await this.ensureIndex('customers', 'uq_cafe_customer_google', 'UNIQUE KEY uq_cafe_customer_google (cafe_id, google_sub)');
+  }
+
+  private async ensureColumn(table: string, column: string, definition: string): Promise<void> {
+    const [rows] = await this.pool.query<RowDataPacket[]>(
+      `SELECT COUNT(*) AS cnt FROM INFORMATION_SCHEMA.COLUMNS
+       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?`,
+      [table, column]
+    );
+    if (Number(rows[0]?.cnt ?? 0) === 0) {
+      await this.pool.query(`ALTER TABLE \`${table}\` ADD COLUMN \`${column}\` ${definition}`);
+    }
+  }
+
+  private async ensureIndex(table: string, indexName: string, indexSql: string): Promise<void> {
+    const [rows] = await this.pool.query<RowDataPacket[]>(
+      `SELECT COUNT(*) AS cnt FROM INFORMATION_SCHEMA.STATISTICS
+       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ?`,
+      [table, indexName]
+    );
+    if (Number(rows[0]?.cnt ?? 0) === 0) {
+      await this.pool.query(`ALTER TABLE \`${table}\` ADD ${indexSql}`);
+    }
   }
 
   private async initialize(): Promise<void> {
@@ -363,6 +404,7 @@ export class MysqlCafeServerStore {
       role: r.role as StaffRole,
       isActive: Boolean(r.is_active),
       passwordHash: r.password_hash,
+      googleSub: r.google_sub || undefined,
       failedAttempts: r.failed_attempts,
       lockedUntil: r.locked_until || '',
       envManaged: Boolean(r.env_managed),
@@ -376,8 +418,10 @@ export class MysqlCafeServerStore {
       id: r.id,
       cafeId: r.cafe_id,
       name: r.name,
-      phone: r.phone,
-      pinHash: r.pin_hash,
+      phone: r.phone || '',
+      email: r.email || undefined,
+      googleSub: r.google_sub || undefined,
+      pinHash: r.pin_hash || '',
       failedAttempts: r.failed_attempts,
       lockedUntil: r.locked_until || '',
       createdAt: new Date(r.created_at).toISOString(),
@@ -473,9 +517,9 @@ export class MysqlCafeServerStore {
 
     for (const c of seed.customers) {
       await this.pool.execute(
-        `INSERT IGNORE INTO customers (id, cafe_id, name, phone, pin_hash, failed_attempts, locked_until, created_at, owner_uid)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [c.id, c.cafeId, c.name, c.phone, c.pinHash || '', c.failedAttempts, c.lockedUntil || '', toMysqlDate(c.createdAt), c.ownerUid]
+        `INSERT IGNORE INTO customers (id, cafe_id, name, phone, email, google_sub, pin_hash, failed_attempts, locked_until, created_at, owner_uid)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [c.id, c.cafeId, c.name, c.phone?.trim() || null, c.email || null, c.googleSub || null, c.pinHash || '', c.failedAttempts, c.lockedUntil || '', toMysqlDate(c.createdAt), c.ownerUid]
       );
     }
 
@@ -523,20 +567,20 @@ export class MysqlCafeServerStore {
   // ── Persist helpers (write individual changes to MySQL) ──────────────────
   private async persistStaff(s: ServerStaffRecord): Promise<void> {
     await this.pool.execute(
-      `INSERT INTO staff (id, cafe_id, name, email, role, is_active, password_hash, failed_attempts, locked_until, env_managed, created_at, owner_uid)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO staff (id, cafe_id, name, email, role, is_active, password_hash, google_sub, failed_attempts, locked_until, env_managed, created_at, owner_uid)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON DUPLICATE KEY UPDATE name=VALUES(name), email=VALUES(email), role=VALUES(role), is_active=VALUES(is_active),
-       password_hash=VALUES(password_hash), failed_attempts=VALUES(failed_attempts), locked_until=VALUES(locked_until), env_managed=VALUES(env_managed)`,
-      [s.id, s.cafeId, s.name, s.email, s.role, s.isActive, s.passwordHash, s.failedAttempts, s.lockedUntil || '', s.envManaged || false, toMysqlDate(s.createdAt), s.ownerUid]
+       password_hash=VALUES(password_hash), google_sub=VALUES(google_sub), failed_attempts=VALUES(failed_attempts), locked_until=VALUES(locked_until), env_managed=VALUES(env_managed)`,
+      [s.id, s.cafeId, s.name, s.email, s.role, s.isActive, s.passwordHash, s.googleSub || null, s.failedAttempts, s.lockedUntil || '', s.envManaged || false, toMysqlDate(s.createdAt), s.ownerUid]
     );
   }
 
   private async persistCustomer(c: Customer): Promise<void> {
     await this.pool.execute(
-      `INSERT INTO customers (id, cafe_id, name, phone, pin_hash, failed_attempts, locked_until, created_at, owner_uid)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON DUPLICATE KEY UPDATE name=VALUES(name), pin_hash=VALUES(pin_hash), failed_attempts=VALUES(failed_attempts), locked_until=VALUES(locked_until)`,
-      [c.id, c.cafeId, c.name, c.phone, c.pinHash, c.failedAttempts, c.lockedUntil || '', toMysqlDate(c.createdAt), c.ownerUid]
+      `INSERT INTO customers (id, cafe_id, name, phone, email, google_sub, pin_hash, failed_attempts, locked_until, created_at, owner_uid)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE name=VALUES(name), phone=VALUES(phone), email=VALUES(email), google_sub=VALUES(google_sub), pin_hash=VALUES(pin_hash), failed_attempts=VALUES(failed_attempts), locked_until=VALUES(locked_until)`,
+      [c.id, c.cafeId, c.name, c.phone?.trim() || null, c.email || null, c.googleSub || null, c.pinHash || '', c.failedAttempts, c.lockedUntil || '', toMysqlDate(c.createdAt), c.ownerUid]
     );
   }
 
@@ -654,6 +698,7 @@ export class MysqlCafeServerStore {
       cashierCount: this.state.staff.filter((s) => s.role === 'cashier').length,
       maxCashiers: MAX_CASHIERS,
       cafeName: CULTURE_CAFE_THEME.brand.name,
+      googleClientId: getGoogleClientId(),
     };
   }
 
@@ -687,6 +732,28 @@ export class MysqlCafeServerStore {
   public logout(token?: string | null): StoreResult<{ loggedOut: boolean }> {
     if (token) this.sessions.delete(token);
     return { ok: true, status: 200, data: { loggedOut: true } };
+  }
+
+  public loginWithGoogle(params: {
+    existingToken?: string | null;
+    role: SessionRole;
+    mode?: 'login' | 'signup' | 'bootstrap';
+    googleUser: VerifiedGoogleUser;
+  }): StoreResult<Record<string, unknown>> {
+    return authenticateGoogleUser({
+      state: this.state,
+      isOwnerBootstrapRequired: () => this.isOwnerBootstrapRequired(),
+      existingToken: params.existingToken,
+      checkNoActiveSession: (tok) => this.assertNoActiveSession(tok) as { ok: false; status: number; error: string } | null,
+      role: params.role,
+      mode: params.mode,
+      googleUser: params.googleUser,
+      createSession: (r, id, name, ident) => this.createSession(r, id, name, ident),
+      onPersistCustomer: (c) => { void this.persistCustomer(c); },
+      onPersistStaff: (s) => { void this.persistStaff(s); },
+      onPersistStamp: (st) => { void this.persistStamp(st); },
+      onPersistAudit: (a) => { void this.persistAudit(a); },
+    });
   }
 
   public bootstrapOwners(params: {

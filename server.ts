@@ -5,6 +5,11 @@ import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
+import {
+  getGoogleClientId,
+  verifyGoogleIdToken,
+  type GoogleTokenVerifier,
+} from './src/server/googleAuth.ts';
 
 dotenv.config();
 
@@ -63,7 +68,12 @@ function extractBearerToken(req: Request): string | null {
   return token.length > 0 ? token : null;
 }
 
-export function createApp(store: StoreType) {
+export interface CreateAppOptions {
+  verifyGoogleToken?: GoogleTokenVerifier;
+  googleClientId?: string | null;
+}
+
+export function createApp(store: StoreType, options?: CreateAppOptions) {
   const app = express();
   // Trust first reverse proxy (Railway, Render, Nginx, Cloudflare) for accurate rate limiting
   app.set('trust proxy', 1);
@@ -73,18 +83,21 @@ export function createApp(store: StoreType) {
   // ========================================================================
 
   // 1. Helmet — sets secure HTTP headers (X-Content-Type-Options, X-Frame-Options, etc.)
+  // crossOriginOpenerPolicy uses 'same-origin-allow-popups' so Google Sign-In popups work cleanly.
   app.use(helmet({
     contentSecurityPolicy: {
       directives: {
         defaultSrc: ["'self'"],
-        scriptSrc: ["'self'", "'unsafe-inline'"],  // Needed for Vite in dev
-        styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
+        scriptSrc: ["'self'", "'unsafe-inline'", "https://accounts.google.com"],
+        styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com", "https://accounts.google.com"],
         fontSrc: ["'self'", "https://fonts.gstatic.com", "data:"],
-        imgSrc: ["'self'", "data:", "blob:"],
-        connectSrc: ["'self'", "ws:", "wss:"],    // WebSocket for HMR
+        frameSrc: ["'self'", "https://accounts.google.com"],
+        imgSrc: ["'self'", "data:", "blob:", "https://lh3.googleusercontent.com"],
+        connectSrc: ["'self'", "ws:", "wss:", "https://accounts.google.com", "https://oauth2.googleapis.com"],
       },
     },
-    crossOriginEmbedderPolicy: false,  // Needed for external fonts
+    crossOriginEmbedderPolicy: false,
+    crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },
   }));
 
   // 2. Rate limiter — prevents brute-force on login/signup endpoints
@@ -177,7 +190,64 @@ export function createApp(store: StoreType) {
   // AUTH ROUTES (ENFORCES ONE ACTIVE LOGIN AT A TIME)
   // ============================================================================
   app.get('/api/auth/status', (_req, res) => {
-    res.json({ ok: true, data: store.getAuthStatus() });
+    const status = store.getAuthStatus();
+    if (options && 'googleClientId' in options) {
+      res.json({ ok: true, data: { ...status, googleClientId: options.googleClientId ?? null } });
+      return;
+    }
+    res.json({ ok: true, data: status });
+  });
+
+  app.post('/api/auth/google', async (req: AuthedRequest, res) => {
+    try {
+      const { idToken, role, mode } = req.body ?? {};
+      const validRole: SessionRole | null =
+        role === 'customer' || role === 'cashier' || role === 'owner' ? role : null;
+      if (!validRole) {
+        res.status(400).json({ ok: false, error: 'Invalid portal role for Google Sign-In.' });
+        return;
+      }
+
+      const validMode: 'login' | 'signup' | 'bootstrap' =
+        mode === 'signup' || mode === 'bootstrap' ? mode : 'login';
+
+      const clientId =
+        options && 'googleClientId' in options
+          ? options.googleClientId ?? null
+          : getGoogleClientId();
+      if (!clientId) {
+        res.status(503).json({
+          ok: false,
+          error: 'Google Sign-In is not configured yet. Set GOOGLE_CLIENT_ID in server environment variables.',
+        });
+        return;
+      }
+
+      if (typeof idToken !== 'string' || idToken.trim().length < 20 || idToken.length > 4096) {
+        res.status(400).json({ ok: false, error: 'Missing or invalid Google ID token.' });
+        return;
+      }
+
+      const verifier = options?.verifyGoogleToken ?? verifyGoogleIdToken;
+      let googleUser;
+      try {
+        googleUser = await verifier(idToken.trim(), clientId);
+      } catch (err: any) {
+        res.status(401).json({ ok: false, error: err?.message || 'Google token verification failed.' });
+        return;
+      }
+
+      const result = store.loginWithGoogle({
+        existingToken: req.bearerToken,
+        role: validRole,
+        mode: validMode,
+        googleUser,
+      });
+      res.status(result.status).json(result);
+    } catch (err: any) {
+      console.error('Google auth error:', err?.message ?? err);
+      res.status(500).json({ ok: false, error: 'Unable to complete Google sign-in right now.' });
+    }
   });
 
   app.get('/api/auth/me', (req: AuthedRequest, res) => {

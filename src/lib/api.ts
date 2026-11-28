@@ -23,6 +23,7 @@ export interface AuthStatusPayload {
   cashierCount: number;
   maxCashiers: number;
   cafeName: string;
+  googleClientId: string | null;
 }
 
 export interface CustomerDashboardPayload {
@@ -206,6 +207,20 @@ export const cafeApi = {
       '/api/auth/customer/login',
       { method: 'POST', body: { phone, pin } }
     ),
+
+  loginWithGoogle: (
+    idToken: string,
+    role: SessionRole,
+    mode: 'login' | 'signup' | 'bootstrap' = 'login'
+  ) =>
+    apiRequest<{
+      session: ActiveSession;
+      customer?: PublicCustomer;
+      staff?: PublicStaffMember;
+    }>('/api/auth/google', {
+      method: 'POST',
+      body: { idToken, role, mode },
+    }),
 
   // Customer
   getCustomerDashboard: () => apiRequest<CustomerDashboardPayload>('/api/customer/me'),

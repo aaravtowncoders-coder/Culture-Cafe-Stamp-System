@@ -10,6 +10,7 @@ import {
   UserPlus,
 } from 'lucide-react';
 import { CultureCafeLogo, MandalaPatternBand } from './MandalaPattern';
+import { GoogleSignInButton } from './GoogleSignInButton';
 import type { AuthStatusPayload, SessionRole } from '../lib/api';
 
 interface AuthPortalProps {
@@ -31,6 +32,11 @@ interface AuthPortalProps {
     owner2Email?: string;
     owner2Password?: string;
   }) => Promise<{ ok: boolean; error?: string }>;
+  onGoogleAuth: (
+    idToken: string,
+    role: SessionRole,
+    mode: 'login' | 'signup' | 'bootstrap'
+  ) => Promise<{ ok: boolean; error?: string }>;
 }
 
 /**
@@ -47,6 +53,7 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
   onCashierLogin,
   onOwnerLogin,
   onBootstrapOwners,
+  onGoogleAuth,
 }) => {
   const [selectedRole, setSelectedRole] = useState<SessionRole>(initialRole);
   const [customerMode, setCustomerMode] = useState<'login' | 'signup'>('login');
@@ -131,6 +138,18 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
     });
     setIsSubmitting(false);
     if (!res.ok) setErrorMsg(res.error ?? 'Owner setup failed.');
+  };
+
+  const handleGoogleCredential = async (
+    idToken: string,
+    role: SessionRole,
+    mode: 'login' | 'signup' | 'bootstrap'
+  ) => {
+    setErrorMsg(null);
+    setIsSubmitting(true);
+    const res = await onGoogleAuth(idToken, role, mode);
+    setIsSubmitting(false);
+    if (!res.ok) setErrorMsg(res.error ?? 'Google sign-in failed.');
   };
 
   return (
@@ -328,6 +347,25 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
                       : 'Sign Up & Claim 1 Welcome Stamp'}
                   </button>
                 </form>
+
+                <GoogleSignInButton
+                  key={`google-customer-${customerMode}`}
+                  clientId={authStatus.googleClientId}
+                  label={
+                    customerMode === 'signup'
+                      ? 'Sign up with Google (+1 Welcome Stamp)'
+                      : 'Continue with Google'
+                  }
+                  buttonText={customerMode === 'signup' ? 'signup_with' : 'continue_with'}
+                  disabled={isSubmitting}
+                  onCredential={(tok) => handleGoogleCredential(tok, 'customer', customerMode)}
+                  onError={(msg) => setErrorMsg(msg)}
+                  helperText={
+                    customerMode === 'signup'
+                      ? 'Instant Google sign-up also grants 1 Welcome Stamp automatically.'
+                      : 'First-time Google users get a Stamp Card + 1 Welcome Stamp automatically.'
+                  }
+                />
               </div>
             )}
 
@@ -411,6 +449,17 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
                     {isSubmitting ? 'Signing In...' : 'Open Counter Scanner'}
                   </button>
                 </form>
+
+                <GoogleSignInButton
+                  key="google-cashier-login"
+                  clientId={authStatus.googleClientId}
+                  label="Sign in with Google (Cashier)"
+                  buttonText="signin_with"
+                  disabled={isSubmitting}
+                  onCredential={(tok) => handleGoogleCredential(tok, 'cashier', 'login')}
+                  onError={(msg) => setErrorMsg(msg)}
+                  helperText="Only Cashier Google emails added by a cafe owner can sign in."
+                />
               </div>
             )}
 
@@ -576,6 +625,17 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
                           : 'Save Primary Owner & Enter Dashboard'}
                       </button>
                     </form>
+
+                    <GoogleSignInButton
+                      key="google-owner-bootstrap"
+                      clientId={authStatus.googleClientId}
+                      label="Claim Primary Owner with Google"
+                      buttonText="continue_with"
+                      disabled={isSubmitting}
+                      onCredential={(tok) => handleGoogleCredential(tok, 'owner', 'bootstrap')}
+                      onError={(msg) => setErrorMsg(msg)}
+                      helperText="Claims Primary Owner using your Google email (you can add a Co-Owner inside the dashboard)."
+                    />
                   </>
                 ) : (
                   <>
@@ -648,6 +708,17 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
                         {isSubmitting ? 'Signing In...' : 'Sign In to Owner Dashboard'}
                       </button>
                     </form>
+
+                    <GoogleSignInButton
+                      key="google-owner-login"
+                      clientId={authStatus.googleClientId}
+                      label="Sign in with Google (Owner)"
+                      buttonText="signin_with"
+                      disabled={isSubmitting}
+                      onCredential={(tok) => handleGoogleCredential(tok, 'owner', 'login')}
+                      onError={(msg) => setErrorMsg(msg)}
+                      helperText="Only authorized Owner Google emails can access Owner Dashboard."
+                    />
                   </>
                 )}
               </div>

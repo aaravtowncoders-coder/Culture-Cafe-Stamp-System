@@ -253,7 +253,7 @@ export const OwnerDashboardView: React.FC<OwnerDashboardViewProps> = ({
       .map((c) => ({
         id: c.id,
         name: c.name,
-        phone: c.phone,
+        phone: c.phone || c.email || 'Google',
         totalStamps: visitsByCustomer.get(c.id) ?? 0,
         activeStamps: stamps.filter((s) => s.customerId === c.id && isStampActiveAt(s, nowIso))
           .length,
@@ -728,7 +728,7 @@ export const OwnerDashboardView: React.FC<OwnerDashboardViewProps> = ({
                       <option value="all">All Customers ({customers.length})</option>
                       {customers.map((c) => (
                         <option key={c.id} value={c.id}>
-                          {c.name} ({c.phone})
+                          {c.name} ({c.phone || c.email || 'Google'})
                         </option>
                       ))}
                     </select>
