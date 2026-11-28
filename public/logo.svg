@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <!-- Ornate Mandala/Tile Border Pattern -->
+    <g id="petal">
+      <path d="M256 14 C266 28, 274 36, 256 48 C238 36, 246 28, 256 14 Z" fill="#FBF3E6" stroke="#7B3519" stroke-width="2.5"/>
+      <circle cx="256" cy="31" r="4" fill="#B5532A"/>
+      <path d="M236 22 Q256 38 276 22" fill="none" stroke="#E6C9A0" stroke-width="2"/>
+    </g>
+  </defs>
+
+  <!-- Outer Dark Brown Ring -->
+  <circle cx="256" cy="256" r="250" fill="#7B3519"/>
+  <!-- Cream Tile Ring -->
+  <circle cx="256" cy="256" r="242" fill="#FBF3E6"/>
+  <!-- Terracotta Mandala Ring -->
+  <circle cx="256" cy="256" r="236" fill="#B5532A"/>
+
+  <!-- 24 Mandala Petals Around the Border -->
+  <g>
+    <use href="#petal" transform="rotate(0 256 256)"/>
+    <use href="#petal" transform="rotate(15 256 256)"/>
+    <use href="#petal" transform="rotate(30 256 256)"/>
+    <use href="#petal" transform="rotate(45 256 256)"/>
+    <use href="#petal" transform="rotate(60 256 256)"/>
+    <use href="#petal" transform="rotate(75 256 256)"/>
+    <use href="#petal" transform="rotate(90 256 256)"/>
+    <use href="#petal" transform="rotate(105 256 256)"/>
+    <use href="#petal" transform="rotate(120 256 256)"/>
+    <use href="#petal" transform="rotate(135 256 256)"/>
+    <use href="#petal" transform="rotate(150 256 256)"/>
+    <use href="#petal" transform="rotate(165 256 256)"/>
+    <use href="#petal" transform="rotate(180 256 256)"/>
+    <use href="#petal" transform="rotate(195 256 256)"/>
+    <use href="#petal" transform="rotate(210 256 256)"/>
+    <use href="#petal" transform="rotate(225 256 256)"/>
+    <use href="#petal" transform="rotate(240 256 256)"/>
+    <use href="#petal" transform="rotate(255 256 256)"/>
+    <use href="#petal" transform="rotate(270 256 256)"/>
+    <use href="#petal" transform="rotate(285 256 256)"/>
+    <use href="#petal" transform="rotate(300 256 256)"/>
+    <use href="#petal" transform="rotate(315 256 256)"/>
+    <use href="#petal" transform="rotate(330 256 256)"/>
+    <use href="#petal" transform="rotate(345 256 256)"/>
+  </g>
+
+  <!-- Inner Mandala Ring Border -->
+  <circle cx="256" cy="256" r="204" fill="#7B3519"/>
+  <circle cx="256" cy="256" r="198" fill="#FBF3E6"/>
+  <!-- Main Terracotta Disc -->
+  <circle cx="256" cy="256" r="192" fill="#B5532A"/>
+
+  <!-- Subtle Inner Ornamental Ring -->
+  <circle cx="256" cy="256" r="182" fill="none" stroke="#E6C9A0" stroke-width="1.5" stroke-dasharray="6 6"/>
+
+  <!-- Bold Black Condensed "CUL" next to Vector White Devanagari "चर" -->
+  <g transform="translate(0, -10)">
+    <!-- "CUL" in Bold Black Condensed -->
+    <text x="72" y="268" font-family="'Bebas Neue', Impact, 'Arial Narrow', sans-serif" font-size="126" font-weight="900" letter-spacing="1" fill="#141010">CUL</text>
+
+    <!-- Pure Vector White Devanagari "चर" (renders identically across all platforms without font dependencies) -->
+    <g transform="translate(22, 0)" fill="none" stroke="#FBF3E6" stroke-width="15" stroke-linecap="round" stroke-linejoin="round">
+      <!-- Top Shirorekha horizontal bar -->
+      <line x1="268" y1="172" x2="424" y2="172" />
+      <!-- Devanagari 'च' (Cha): horizontal bar, curved bowl, and vertical stem -->
+      <line x1="274" y1="210" x2="318" y2="210" />
+      <path d="M 294 210 C 282 244, 332 252, 336 218" />
+      <line x1="336" y1="172" x2="336" y2="264" />
+      <!-- Devanagari 'र' (Ra): upper curve and diagonal tail -->
+      <path d="M 382 172 C 406 188, 404 220, 374 224 L 414 264" />
+    </g>
+  </g>
+
+  <!-- Small Icons Row: Spoon & Fork (Eat), Cup with Straw (Sip), Group of People (Gather) -->
+  <g transform="translate(256, 314)" stroke="#FBF3E6" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Left Icon: Spoon & Fork -->
+    <g transform="translate(-85, 0) scale(1.05)">
+      <path d="M-8 -12 L-8 -2 M-12 -12 L-12 -4 C-12 0 -4 0 -4 -4 L-4 -12 M-8 0 L-8 14"/>
+      <path d="M6 -12 C2 -12 2 -3 6 -2 L6 14 M6 -12 C10 -12 10 -3 6 -2"/>
+    </g>
+    <!-- Center Dot Left -->
+    <circle cx="-42" cy="0" r="3" fill="#E6C9A0" stroke="none"/>
+    <!-- Center Icon: Cup with Straw -->
+    <g transform="translate(0, 0) scale(1.05)">
+      <path d="M-9 -4 L-7 13 L7 13 L9 -4 Z"/>
+      <line x1="-11" y1="-4" x2="11" y2="-4"/>
+      <path d="M0 -4 L4 -14 L9 -14"/>
+    </g>
+    <!-- Center Dot Right -->
+    <circle cx="42" cy="0" r="3" fill="#E6C9A0" stroke="none"/>
+    <!-- Right Icon: Group of People -->
+    <g transform="translate(85, 0) scale(1.05)">
+      <circle cx="0" cy="-7" r="4.5"/>
+      <path d="M-8 11 C-8 4 8 4 8 11"/>
+      <circle cx="-10" cy="-4" r="3.5"/>
+      <path d="M-16 11 C-16 6 -10 5 -7 7"/>
+      <circle cx="10" cy="-4" r="3.5"/>
+      <path d="M16 11 C16 6 10 5 7 7"/>
+    </g>
+  </g>
+
+  <!-- Divider Line -->
+  <line x1="128" y1="348" x2="384" y2="348" stroke="#E6C9A0" stroke-width="1.5" stroke-opacity="0.7"/>
+
+  <!-- Tagline "EAT • SIP • GATHER" in White Serif Capitals -->
+  <text x="256" y="382" text-anchor="middle" font-family="'Playfair Display', Georgia, serif" font-size="23" font-weight="700" letter-spacing="4.5" fill="#FBF3E6">
+    EAT • SIP • GATHER
+  </text>
+</svg>

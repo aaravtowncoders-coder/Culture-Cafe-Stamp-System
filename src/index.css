@@ -1,0 +1,90 @@
+@import "tailwindcss";
+@import "@fontsource/bebas-neue";
+@import "@fontsource/playfair-display/400-italic.css";
+@import "@fontsource/playfair-display/700-italic.css";
+@import "@fontsource/dm-sans/400.css";
+@import "@fontsource/dm-sans/500.css";
+@import "@fontsource/dm-sans/700.css";
+
+:root {
+  --color-terracotta: #B5532A;
+  --color-deep-brown: #7B3519;
+  --color-cream: #FBF3E6;
+  --color-sand: #E6C9A0;
+  --color-ink-black: #141010;
+  --color-body-text: #3A1F10;
+  --color-white: #FFFFFF;
+  --color-success: #2F7D4F;
+  --color-error: #B3261E;
+  --color-warning: #B7791F;
+
+  --font-display: 'Bebas Neue', sans-serif;
+  --font-accent: 'Playfair Display', serif;
+  --font-body: 'DM Sans', sans-serif;
+}
+
+@theme {
+  --color-terracotta: var(--color-terracotta);
+  --color-deep-brown: var(--color-deep-brown);
+  --color-cream: var(--color-cream);
+  --color-sand: var(--color-sand);
+  --color-ink-black: var(--color-ink-black);
+  --color-body-text: var(--color-body-text);
+  --color-brand-success: var(--color-success);
+  --color-brand-error: var(--color-error);
+  --color-brand-warning: var(--color-warning);
+
+  --font-display: var(--font-display);
+  --font-accent: var(--font-accent);
+  --font-body: var(--font-body);
+}
+
+body {
+  background-color: var(--color-cream);
+  color: var(--color-body-text);
+  font-family: var(--font-body);
+  margin: 0;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.font-display-bebas {
+  font-family: var(--font-display);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.font-accent-playfair {
+  font-family: var(--font-accent);
+  font-style: italic;
+}
+
+.font-body-dm {
+  font-family: var(--font-body);
+}
+
+@keyframes stampPress {
+  0% {
+    transform: scale(1.35);
+    opacity: 0.6;
+  }
+  60% {
+    transform: scale(0.92);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.animate-stamp-press {
+  animation: stampPress 300ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-stamp-press {
+    animation: none !important;
+    transform: none !important;
+  }
+}
