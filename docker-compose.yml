@@ -1,0 +1,51 @@
+version: '3.8'
+
+services:
+  # MySQL 8.0 Database
+  mysql:
+    image: mysql:8.0
+    container_name: culture-cafe-db
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpassword}
+      MYSQL_DATABASE: culture_cafe
+      MYSQL_USER: culture_cafe_app
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-YOUR_STRONG_DB_PASSWORD_HERE}
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./mysql-schema.sql:/docker-entrypoint-initdb.d/01-schema.sql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Culture Cafe App
+  app:
+    build: .
+    container_name: culture-cafe-app
+    restart: unless-stopped
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      USE_MYSQL: "true"
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_USER: culture_cafe_app
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-YOUR_STRONG_DB_PASSWORD_HERE}
+      MYSQL_DATABASE: culture_cafe
+      OWNER_1_EMAIL: ${OWNER_1_EMAIL}
+      OWNER_1_PASSWORD: ${OWNER_1_PASSWORD}
+      OWNER_2_EMAIL: ${OWNER_2_EMAIL:-}
+      OWNER_2_PASSWORD: ${OWNER_2_PASSWORD:-}
+      QR_TOKEN_SECRET: ${QR_TOKEN_SECRET}
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+volumes:
+  mysql_data:

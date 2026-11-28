@@ -1,6 +1,0 @@
-{
-  "name": "Culture Cafe Loyalty",
-  "description": "Digital loyalty stamp-card PWA for Culture Cafe — Eat • Sip • Gather. Collect 5 valid stamps to unlock cafe rewards.",
-  "requestFramePermissions": ["camera"],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
-}

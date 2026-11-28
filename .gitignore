@@ -6,4 +6,10 @@ coverage/
 *.log
 .env*
 !.env.example
+!.env.production.example
 data/
+
+# Security - never commit secrets
+*.pem
+*.key
+*.cert
