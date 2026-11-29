@@ -23,15 +23,6 @@ interface AuthPortalProps {
     pin: string
   ) => Promise<{ ok: boolean; error?: string }>;
   onCashierLogin: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>;
-  onOwnerLogin: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>;
-  onBootstrapOwners: (payload: {
-    owner1Name: string;
-    owner1Email: string;
-    owner1Password: string;
-    owner2Name?: string;
-    owner2Email?: string;
-    owner2Password?: string;
-  }) => Promise<{ ok: boolean; error?: string }>;
   onGoogleAuth: (
     idToken: string,
     role: SessionRole,
@@ -41,9 +32,9 @@ interface AuthPortalProps {
 
 /**
  * Dedicated Login Portal for Culture Cafe with strict single-role sign-in:
- * - Customer Login / Sign Up (+1 Welcome Stamp)
- * - Cashier Login (Email + Password)
- * - Owner Login (Email + Password, or First-Run 1-or-2 Owner Setup on fresh cafe)
+ * - Customer Login / Sign Up (+1 Welcome Stamp) — Phone+PIN or Google
+ * - Cashier Login — Email+Password or authorized Google email
+ * - Owner Portal — Google Sign-In only (First-Time Primary Owner claim, or authorized Owner login)
  */
 export const AuthPortal: React.FC<AuthPortalProps> = ({
   authStatus,
@@ -51,8 +42,6 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
   onCustomerLogin,
   onCustomerSignup,
   onCashierLogin,
-  onOwnerLogin,
-  onBootstrapOwners,
   onGoogleAuth,
 }) => {
   const [selectedRole, setSelectedRole] = useState<SessionRole>(initialRole);
@@ -70,20 +59,6 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
   const [cashierEmail, setCashierEmail] = useState('');
   const [cashierPassword, setCashierPassword] = useState('');
   const [showCashierPass, setShowCashierPass] = useState(false);
-
-  // Owner login fields
-  const [ownerEmail, setOwnerEmail] = useState('');
-  const [ownerPassword, setOwnerPassword] = useState('');
-  const [showOwnerPass, setShowOwnerPass] = useState(false);
-
-  // First-Run Owner Setup fields (supports 1 or 2 Owners right away)
-  const [owner1Name, setOwner1Name] = useState('');
-  const [owner1Email, setOwner1Email] = useState('');
-  const [owner1Password, setOwner1Password] = useState('');
-  const [includeOwner2, setIncludeOwner2] = useState(true);
-  const [owner2Name, setOwner2Name] = useState('');
-  const [owner2Email, setOwner2Email] = useState('');
-  const [owner2Password, setOwner2Password] = useState('');
 
   const switchRole = (role: SessionRole) => {
     setSelectedRole(role);
@@ -109,35 +84,6 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
     const res = await onCashierLogin(cashierEmail, cashierPassword);
     setIsSubmitting(false);
     if (!res.ok) setErrorMsg(res.error ?? 'Cashier login failed.');
-  };
-
-  const handleOwnerLoginSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setErrorMsg(null);
-    setIsSubmitting(true);
-    const res = await onOwnerLogin(ownerEmail, ownerPassword);
-    setIsSubmitting(false);
-    if (!res.ok) setErrorMsg(res.error ?? 'Owner login failed.');
-  };
-
-  const handleOwnerBootstrapSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setErrorMsg(null);
-    setIsSubmitting(true);
-    const res = await onBootstrapOwners({
-      owner1Name,
-      owner1Email,
-      owner1Password,
-      ...(includeOwner2 && (owner2Name.trim() || owner2Email.trim() || owner2Password)
-        ? {
-            owner2Name,
-            owner2Email,
-            owner2Password,
-          }
-        : {}),
-    });
-    setIsSubmitting(false);
-    if (!res.ok) setErrorMsg(res.error ?? 'Owner setup failed.');
   };
 
   const handleGoogleCredential = async (
@@ -464,7 +410,7 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
             )}
 
             {/* ==============================================================
-                3. OWNER LOGIN OR FIRST-RUN 2-OWNER SETUP
+                3. OWNER PORTAL (GOOGLE SIGN-IN ONLY)
                ============================================================== */}
             {selectedRole === 'owner' && (
               <div className="space-y-4">
@@ -473,168 +419,23 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
                     <div className="border-b border-[#E6C9A0] pb-2.5">
                       <h2 className="font-display-bebas text-2xl text-[#7B3519] tracking-wide flex items-center gap-1.5">
                         <UserPlus className="w-5 h-5 text-[#B5532A]" />
-                        <span>First-Time Owner Setup (Up to 2 Owners)</span>
+                        <span>First-Time Owner Setup (Google)</span>
                       </h2>
                       <p className="text-xs text-[#7B3519] mt-0.5">
-                        Claim your Culture Cafe Owner accounts now. You can configure Primary Owner and Co-Owner right away, or add the second owner later from the dashboard.
+                        Sign in with your Primary Owner Google account to claim Culture Cafe. Once inside the dashboard, open <strong>Staff & Owners</strong> to add a 2nd Co-Owner Google email.
                       </p>
                     </div>
-
-                    <form onSubmit={handleOwnerBootstrapSubmit} className="space-y-4">
-                      <div className="space-y-3 p-3.5 rounded-xl bg-white border border-[#7B3519]/30">
-                        <p className="text-xs font-bold uppercase tracking-wider text-[#B5532A]">
-                          Owner 1 (Primary Owner)
-                        </p>
-                        <div>
-                          <label
-                            htmlFor="bootstrap-owner1-name"
-                            className="block text-xs font-semibold text-[#7B3519] mb-1"
-                          >
-                            Full Name
-                          </label>
-                          <input
-                            id="bootstrap-owner1-name"
-                            type="text"
-                            required
-                            maxLength={80}
-                            placeholder="e.g. Aarav Sharma"
-                            value={owner1Name}
-                            onChange={(e) => setOwner1Name(e.target.value)}
-                            className="w-full min-h-[44px] px-3 rounded-xl bg-[#FBF3E6] border border-[#7B3519]/50 text-sm"
-                          />
-                        </div>
-                        <div>
-                          <label
-                            htmlFor="bootstrap-owner1-email"
-                            className="block text-xs font-semibold text-[#7B3519] mb-1"
-                          >
-                            Email Address
-                          </label>
-                          <input
-                            id="bootstrap-owner1-email"
-                            type="email"
-                            required
-                            placeholder="owner1@culturecafe.in"
-                            value={owner1Email}
-                            onChange={(e) => setOwner1Email(e.target.value)}
-                            className="w-full min-h-[44px] px-3 rounded-xl bg-[#FBF3E6] border border-[#7B3519]/50 text-sm"
-                          />
-                        </div>
-                        <div>
-                          <label
-                            htmlFor="bootstrap-owner1-password"
-                            className="block text-xs font-semibold text-[#7B3519] mb-1"
-                          >
-                            Password (min 6 characters)
-                          </label>
-                          <input
-                            id="bootstrap-owner1-password"
-                            type="password"
-                            required
-                            minLength={6}
-                            placeholder="Choose a strong password"
-                            value={owner1Password}
-                            onChange={(e) => setOwner1Password(e.target.value)}
-                            className="w-full min-h-[44px] px-3 rounded-xl bg-[#FBF3E6] border border-[#7B3519]/50 text-sm"
-                          />
-                        </div>
-                      </div>
-
-                      <div className="space-y-3 p-3.5 rounded-xl bg-white border border-[#7B3519]/30">
-                        <label className="flex items-center justify-between gap-2 cursor-pointer">
-                          <span className="text-xs font-bold uppercase tracking-wider text-[#7B3519]">
-                            Owner 2 (Co-Owner · Optional Now)
-                          </span>
-                          <input
-                            type="checkbox"
-                            checked={includeOwner2}
-                            onChange={(e) => setIncludeOwner2(e.target.checked)}
-                            className="w-4 h-4 accent-[#B5532A]"
-                          />
-                        </label>
-
-                        {includeOwner2 && (
-                          <div className="space-y-3 pt-1">
-                            <div>
-                              <label
-                                htmlFor="bootstrap-owner2-name"
-                                className="block text-xs font-semibold text-[#7B3519] mb-1"
-                              >
-                                Co-Owner Name
-                              </label>
-                              <input
-                                id="bootstrap-owner2-name"
-                                type="text"
-                                required={includeOwner2}
-                                maxLength={80}
-                                placeholder="e.g. Meera Kapoor"
-                                value={owner2Name}
-                                onChange={(e) => setOwner2Name(e.target.value)}
-                                className="w-full min-h-[44px] px-3 rounded-xl bg-[#FBF3E6] border border-[#7B3519]/50 text-sm"
-                              />
-                            </div>
-                            <div>
-                              <label
-                                htmlFor="bootstrap-owner2-email"
-                                className="block text-xs font-semibold text-[#7B3519] mb-1"
-                              >
-                                Co-Owner Email
-                              </label>
-                              <input
-                                id="bootstrap-owner2-email"
-                                type="email"
-                                required={includeOwner2}
-                                placeholder="owner2@culturecafe.in"
-                                value={owner2Email}
-                                onChange={(e) => setOwner2Email(e.target.value)}
-                                className="w-full min-h-[44px] px-3 rounded-xl bg-[#FBF3E6] border border-[#7B3519]/50 text-sm"
-                              />
-                            </div>
-                            <div>
-                              <label
-                                htmlFor="bootstrap-owner2-password"
-                                className="block text-xs font-semibold text-[#7B3519] mb-1"
-                              >
-                                Co-Owner Password (min 6 characters)
-                              </label>
-                              <input
-                                id="bootstrap-owner2-password"
-                                type="password"
-                                required={includeOwner2}
-                                minLength={6}
-                                placeholder="Choose a strong password"
-                                value={owner2Password}
-                                onChange={(e) => setOwner2Password(e.target.value)}
-                                className="w-full min-h-[44px] px-3 rounded-xl bg-[#FBF3E6] border border-[#7B3519]/50 text-sm"
-                              />
-                            </div>
-                          </div>
-                        )}
-                      </div>
-
-                      <button
-                        type="submit"
-                        disabled={isSubmitting}
-                        data-testid="owner-bootstrap-submit"
-                        className="w-full min-h-[50px] rounded-xl bg-[#B5532A] hover:bg-[#7B3519] active:bg-[#7B3519] disabled:opacity-60 text-white font-semibold text-base transition-colors cursor-pointer shadow-xs"
-                      >
-                        {isSubmitting
-                          ? 'Setting Up Owners...'
-                          : includeOwner2
-                          ? 'Save Both Owners & Enter Dashboard'
-                          : 'Save Primary Owner & Enter Dashboard'}
-                      </button>
-                    </form>
 
                     <GoogleSignInButton
                       key="google-owner-bootstrap"
                       clientId={authStatus.googleClientId}
                       label="Claim Primary Owner with Google"
                       buttonText="continue_with"
+                      showDivider={false}
                       disabled={isSubmitting}
                       onCredential={(tok) => handleGoogleCredential(tok, 'owner', 'bootstrap')}
                       onError={(msg) => setErrorMsg(msg)}
-                      helperText="Claims Primary Owner using your Google email (you can add a Co-Owner inside the dashboard)."
+                      helperText="Your Google account becomes Primary Owner (up to 2 owners total)."
                     />
                   </>
                 ) : (
@@ -644,80 +445,20 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
                         Owner Dashboard Login
                       </h2>
                       <p className="text-xs text-[#7B3519]">
-                        Sign in with either Primary Owner or Co-Owner credentials ({authStatus.ownerCount} of {authStatus.maxOwners} owners configured).
+                        Sign in with an authorized Primary Owner or Co-Owner Google account ({authStatus.ownerCount} of {authStatus.maxOwners} owners configured).
                       </p>
                     </div>
-
-                    <form onSubmit={handleOwnerLoginSubmit} className="space-y-4">
-                      <div>
-                        <label
-                          htmlFor="owner-email"
-                          className="block text-xs font-semibold uppercase tracking-wider text-[#7B3519] mb-1.5"
-                        >
-                          Owner Email Address
-                        </label>
-                        <input
-                          id="owner-email"
-                          type="email"
-                          required
-                          placeholder="owner@culturecafe.in"
-                          value={ownerEmail}
-                          onChange={(e) => setOwnerEmail(e.target.value)}
-                          className="w-full min-h-[48px] px-3.5 rounded-xl bg-white border border-[#7B3519] text-[#3A1F10] text-base focus:outline-none focus:ring-2 focus:ring-[#B5532A]"
-                        />
-                      </div>
-
-                      <div>
-                        <label
-                          htmlFor="owner-password"
-                          className="block text-xs font-semibold uppercase tracking-wider text-[#7B3519] mb-1.5"
-                        >
-                          Password
-                        </label>
-                        <div className="relative">
-                          <input
-                            id="owner-password"
-                            type={showOwnerPass ? 'text' : 'password'}
-                            required
-                            placeholder="Enter owner password"
-                            value={ownerPassword}
-                            onChange={(e) => setOwnerPassword(e.target.value)}
-                            className="w-full min-h-[48px] pl-3.5 pr-11 rounded-xl bg-white border border-[#7B3519] text-[#3A1F10] text-base focus:outline-none focus:ring-2 focus:ring-[#B5532A]"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => setShowOwnerPass((p) => !p)}
-                            aria-label={showOwnerPass ? 'Hide password' : 'Show password'}
-                            className="absolute right-2 top-1/2 -translate-y-1/2 min-h-[36px] min-w-[36px] flex items-center justify-center text-[#7B3519] cursor-pointer"
-                          >
-                            {showOwnerPass ? (
-                              <EyeOff className="w-4 h-4" />
-                            ) : (
-                              <Eye className="w-4 h-4" />
-                            )}
-                          </button>
-                        </div>
-                      </div>
-
-                      <button
-                        type="submit"
-                        disabled={isSubmitting}
-                        data-testid="owner-login-submit"
-                        className="w-full min-h-[50px] rounded-xl bg-[#B5532A] hover:bg-[#7B3519] active:bg-[#7B3519] disabled:opacity-60 text-white font-semibold text-base transition-colors cursor-pointer shadow-xs"
-                      >
-                        {isSubmitting ? 'Signing In...' : 'Sign In to Owner Dashboard'}
-                      </button>
-                    </form>
 
                     <GoogleSignInButton
                       key="google-owner-login"
                       clientId={authStatus.googleClientId}
                       label="Sign in with Google (Owner)"
                       buttonText="signin_with"
+                      showDivider={false}
                       disabled={isSubmitting}
                       onCredential={(tok) => handleGoogleCredential(tok, 'owner', 'login')}
                       onError={(msg) => setErrorMsg(msg)}
-                      helperText="Only authorized Owner Google emails can access Owner Dashboard."
+                      helperText="To authorize a 2nd Co-Owner Gmail, sign in as Primary Owner and add it under Staff & Owners."
                     />
                   </>
                 )}

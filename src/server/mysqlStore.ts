@@ -1133,20 +1133,21 @@ export class MysqlCafeServerStore {
     return { ok: true, status: 200, data: { deleted: true } };
   }
 
-  public createStaffOrOwner(session: ActiveSession, params: { name: string; email: string; password: string; role: StaffRole }): StoreResult<PublicStaffMember> {
+  public createStaffOrOwner(session: ActiveSession, params: { name: string; email: string; password?: string; role: StaffRole }): StoreResult<PublicStaffMember> {
     if (session.role !== 'owner') return { ok: false, status: 403, error: 'Owner session required.' };
     const name = params.name?.trim() ?? '';
     const email = params.email?.trim().toLowerCase() ?? '';
-    const password = params.password ?? '';
+    const rawPassword = typeof params.password === 'string' ? params.password : '';
     const role: StaffRole = params.role === 'owner' ? 'owner' : 'cashier';
     if (!name || name.length > 80) return { ok: false, status: 400, error: 'Name must be between 1 and 80 characters.' };
     if (!isValidEmail(email)) return { ok: false, status: 400, error: 'Please enter a valid email address.' };
-    if (!isValidPassword(password)) return { ok: false, status: 400, error: 'Password must be at least 6 characters.' };
+    if ((role === 'cashier' || rawPassword.length > 0) && !isValidPassword(rawPassword)) return { ok: false, status: 400, error: 'Password must be at least 6 characters.' };
+    const effectiveSecret = rawPassword.length > 0 ? rawPassword : generateSessionToken();
     if (this.state.staff.some((s) => s.email.toLowerCase() === email)) return { ok: false, status: 409, error: 'An account with this email already exists.' };
     if (role === 'owner' && this.state.staff.filter((s) => s.role === 'owner').length >= MAX_OWNERS) return { ok: false, status: 400, error: `Maximum of ${MAX_OWNERS} Owner accounts allowed.` };
     if (role === 'cashier' && this.state.staff.filter((s) => s.role === 'cashier').length >= MAX_CASHIERS) return { ok: false, status: 400, error: `Maximum of ${MAX_CASHIERS} Cashier staff accounts allowed.` };
     const nowIso = new Date().toISOString();
-    const record: ServerStaffRecord = { id: `${role}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, cafeId: this.state.settings.cafeId, name, email, role, isActive: true, passwordHash: hashSecret(password), failedAttempts: 0, lockedUntil: '', createdAt: nowIso, ownerUid: this.state.settings.ownerUid };
+    const record: ServerStaffRecord = { id: `${role}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, cafeId: this.state.settings.cafeId, name, email, role, isActive: true, passwordHash: hashSecret(effectiveSecret), failedAttempts: 0, lockedUntil: '', createdAt: nowIso, ownerUid: this.state.settings.ownerUid };
     this.state.staff.push(record);
     const auditEntry: AuditLog = { id: `log_${Date.now()}`, cafeId: this.state.settings.cafeId, actorId: session.userId, actorRole: 'owner', action: role === 'owner' ? 'CO_OWNER_CREATED' : 'STAFF_CREATED', targetId: record.id, details: `Owner ${session.name} created ${role} account for ${name} (${email}).`, createdAt: nowIso, ownerUid: this.state.settings.ownerUid };
     this.state.auditLog.unshift(auditEntry);

@@ -125,27 +125,6 @@ export default function App() {
     return { ok: true };
   };
 
-  const handleOwnerLogin = async (email: string, password: string) => {
-    const res = await cafeApi.loginOwner(email, password);
-    if (!res.ok || !res.data) return { ok: false, error: res.error };
-    await establishSingleSession(res.data.session);
-    return { ok: true };
-  };
-
-  const handleBootstrapOwners = async (payload: {
-    owner1Name: string;
-    owner1Email: string;
-    owner1Password: string;
-    owner2Name?: string;
-    owner2Email?: string;
-    owner2Password?: string;
-  }) => {
-    const res = await cafeApi.bootstrapOwners(payload);
-    if (!res.ok || !res.data) return { ok: false, error: res.error };
-    await establishSingleSession(res.data.session);
-    return { ok: true };
-  };
-
   const handleGoogleAuth = async (
     idToken: string,
     role: SessionRole,
@@ -252,8 +231,6 @@ export default function App() {
             onCustomerLogin={handleCustomerLogin}
             onCustomerSignup={handleCustomerSignup}
             onCashierLogin={handleCashierLogin}
-            onOwnerLogin={handleOwnerLogin}
-            onBootstrapOwners={handleBootstrapOwners}
             onGoogleAuth={handleGoogleAuth}
           />
         ) : session.role === 'customer' && customerData ? (

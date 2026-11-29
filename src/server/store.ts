@@ -1260,13 +1260,13 @@ export class CafeServerStore {
    */
   public createStaffOrOwner(
     session: ActiveSession,
-    params: { name: string; email: string; password: string; role: StaffRole }
+    params: { name: string; email: string; password?: string; role: StaffRole }
   ): StoreResult<PublicStaffMember> {
     if (session.role !== 'owner') return { ok: false, status: 403, error: 'Owner session required.' };
 
     const name = params.name?.trim() ?? '';
     const email = params.email?.trim().toLowerCase() ?? '';
-    const password = params.password ?? '';
+    const rawPassword = typeof params.password === 'string' ? params.password : '';
     const role: StaffRole = params.role === 'owner' ? 'owner' : 'cashier';
 
     if (!name || name.length > 80) {
@@ -1275,9 +1275,12 @@ export class CafeServerStore {
     if (!isValidEmail(email)) {
       return { ok: false, status: 400, error: 'Please enter a valid email address.' };
     }
-    if (!isValidPassword(password)) {
-      return { ok: false, status: 400, error: 'Password must be at least 6 characters.' };
+    if (role === 'cashier' || rawPassword.length > 0) {
+      if (!isValidPassword(rawPassword)) {
+        return { ok: false, status: 400, error: 'Password must be at least 6 characters.' };
+      }
     }
+    const effectiveSecret = rawPassword.length > 0 ? rawPassword : generateSessionToken();
     if (this.state.staff.some((s) => s.email.toLowerCase() === email)) {
       return { ok: false, status: 409, error: 'An account with this email already exists.' };
     }
@@ -1302,7 +1305,7 @@ export class CafeServerStore {
       email,
       role,
       isActive: true,
-      passwordHash: hashSecret(password),
+      passwordHash: hashSecret(effectiveSecret),
       failedAttempts: 0,
       lockedUntil: '',
       createdAt: nowIso,

@@ -300,7 +300,7 @@ export const cafeApi = {
   createStaffOrOwner: (payload: {
     name: string;
     email: string;
-    password: string;
+    password?: string;
     role: StaffRole;
   }) =>
     apiRequest<PublicStaffMember>('/api/owner/staff', {

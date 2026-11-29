@@ -357,6 +357,11 @@ test('Google Sign-In enforces role access across Customer, Cashier, and Owner po
       email: 'owner.google@culturecafe.in',
       name: 'Aarav Google Owner',
     },
+    'valid-google-coowner-token-12345': {
+      sub: 'g-sub-owner-2',
+      email: 'coowner.google@gmail.com',
+      name: 'Meera Co-Owner',
+    },
     'valid-google-cashier-token-12345': {
       sub: 'g-sub-cashier-1',
       email: 'cashier.google@culturecafe.in',
@@ -414,7 +419,18 @@ test('Google Sign-In enforces role access across Customer, Cashier, and Owner po
   assert.equal(ownerBoot.body.data?.staff.email, 'owner.google@culturecafe.in');
   const ownerTok = ownerBoot.body.data!.session.token;
 
-  // Owner adds authorized Cashier Gmail
+  // Owner adds authorized Co-Owner Gmail (no password needed!) and Cashier Gmail
+  const addCoOwner = await reqJson(baseUrl, '/api/owner/staff', {
+    method: 'POST',
+    token: ownerTok,
+    body: {
+      name: 'Meera Co-Owner',
+      email: 'coowner.google@gmail.com',
+      role: 'owner',
+    },
+  });
+  assert.equal(addCoOwner.status, 201);
+
   const addCashier = await reqJson(baseUrl, '/api/owner/staff', {
     method: 'POST',
     token: ownerTok,
@@ -484,6 +500,22 @@ test('Google Sign-In enforces role access across Customer, Cashier, and Owner po
   await reqJson(baseUrl, '/api/auth/logout', {
     method: 'POST',
     token: ownerReLogin.body.data!.session.token,
+  });
+
+  // Co-Owner added via Gmail-only can immediately log in with Google
+  const coOwnerLogin = await reqJson<{ session: { token: string; role: string } }>(
+    baseUrl,
+    '/api/auth/google',
+    {
+      method: 'POST',
+      body: { idToken: 'valid-google-coowner-token-12345', role: 'owner', mode: 'login' },
+    }
+  );
+  assert.equal(coOwnerLogin.status, 200);
+  assert.equal(coOwnerLogin.body.data?.session.role, 'owner');
+  await reqJson(baseUrl, '/api/auth/logout', {
+    method: 'POST',
+    token: coOwnerLogin.body.data!.session.token,
   });
 
   const cashierLogin = await reqJson<{ session: { token: string; role: string } }>(

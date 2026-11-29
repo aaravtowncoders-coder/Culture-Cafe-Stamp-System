@@ -110,7 +110,7 @@ interface OwnerDashboardViewProps {
   onCreateStaffOrOwner: (payload: {
     name: string;
     email: string;
-    password: string;
+    password?: string;
     role: StaffRole;
   }) => Promise<{ ok: boolean; error?: string }>;
   onToggleStaff: (id: string, nextActive: boolean) => Promise<{ ok: boolean; error?: string }>;
@@ -1190,12 +1190,12 @@ export const OwnerDashboardView: React.FC<OwnerDashboardViewProps> = ({
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             <div className="rounded-2xl bg-white border border-[#7B3519]/40 p-5 space-y-4">
               <h3 className="font-display-bebas text-2xl text-[#7B3519]">
-                Add Owner or Cashier Account
+                Add Co-Owner or Cashier Account
               </h3>
               <p className="text-xs text-[#7B3519]">
                 Culture Cafe supports up to <strong>2 Owners</strong> ({ownerAccountsCount}/2 used)
-                and <strong>3 Cashiers</strong> ({cashierAccountsCount}/3 used). Each logs in with
-                their own email & password.
+                and <strong>3 Cashiers</strong> ({cashierAccountsCount}/3 used). Co-Owners sign in with{' '}
+                <strong>Google</strong> using the Gmail you add here; Cashiers can sign in with email & password or Google.
               </p>
 
               <form
@@ -1204,7 +1204,7 @@ export const OwnerDashboardView: React.FC<OwnerDashboardViewProps> = ({
                   const res = await onCreateStaffOrOwner({
                     name: newStaffName,
                     email: newStaffEmail,
-                    password: newStaffPassword,
+                    ...(newAccountRole === 'cashier' ? { password: newStaffPassword } : {}),
                     role: newAccountRole,
                   });
                   if (!res.ok) {
@@ -1218,9 +1218,10 @@ export const OwnerDashboardView: React.FC<OwnerDashboardViewProps> = ({
                     setNewStaffPassword('');
                     setFeedbackBanner({
                       type: 'success',
-                      text: `Created new ${newAccountRole} account. They can now sign in on the ${
-                        newAccountRole === 'owner' ? 'Owner' : 'Cashier'
-                      } Login screen.`,
+                      text:
+                        newAccountRole === 'owner'
+                          ? `Added Co-Owner Google email. They can now sign in with Google on the Owner tab.`
+                          : `Created new Cashier account. They can sign in on the Cashier tab with password or Google.`,
                     });
                   }
                 }}
@@ -1278,36 +1279,42 @@ export const OwnerDashboardView: React.FC<OwnerDashboardViewProps> = ({
                     htmlFor="staff-email"
                     className="block text-xs font-semibold uppercase tracking-wider text-[#7B3519] mb-1"
                   >
-                    Login Email
+                    {newAccountRole === 'owner' ? 'Co-Owner Google Email (Gmail)' : 'Login Email'}
                   </label>
                   <input
                     id="staff-email"
                     type="email"
                     required
-                    placeholder="neha@culturecafe.in"
+                    placeholder={newAccountRole === 'owner' ? 'coowner@gmail.com' : 'neha@culturecafe.in'}
                     value={newStaffEmail}
                     onChange={(e) => setNewStaffEmail(e.target.value)}
                     className="w-full min-h-[44px] px-3 rounded-xl bg-[#FBF3E6] border border-[#7B3519]/40 text-sm"
                   />
                 </div>
-                <div>
-                  <label
-                    htmlFor="staff-password"
-                    className="block text-xs font-semibold uppercase tracking-wider text-[#7B3519] mb-1"
-                  >
-                    Login Password (min 6 characters)
-                  </label>
-                  <input
-                    id="staff-password"
-                    type="password"
-                    required
-                    minLength={6}
-                    placeholder="Set account password"
-                    value={newStaffPassword}
-                    onChange={(e) => setNewStaffPassword(e.target.value)}
-                    className="w-full min-h-[44px] px-3 rounded-xl bg-[#FBF3E6] border border-[#7B3519]/40 text-sm"
-                  />
-                </div>
+                {newAccountRole === 'cashier' ? (
+                  <div>
+                    <label
+                      htmlFor="staff-password"
+                      className="block text-xs font-semibold uppercase tracking-wider text-[#7B3519] mb-1"
+                    >
+                      Login Password (min 6 characters)
+                    </label>
+                    <input
+                      id="staff-password"
+                      type="password"
+                      required
+                      minLength={6}
+                      placeholder="Set account password"
+                      value={newStaffPassword}
+                      onChange={(e) => setNewStaffPassword(e.target.value)}
+                      className="w-full min-h-[44px] px-3 rounded-xl bg-[#FBF3E6] border border-[#7B3519]/40 text-sm"
+                    />
+                  </div>
+                ) : (
+                  <p className="text-[11px] text-[#7B3519] bg-[#FBF3E6] rounded-xl px-3 py-2 border border-[#7B3519]/25">
+                    No password needed — Co-Owners sign in directly with Google on the Owner tab using this Gmail.
+                  </p>
+                )}
                 <button
                   type="submit"
                   disabled={isRoleCapReached}
@@ -1342,17 +1349,23 @@ export const OwnerDashboardView: React.FC<OwnerDashboardViewProps> = ({
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setResetTargetId(isResettingThis ? null : member.id);
-                            setResetPasswordValue('');
-                          }}
-                          className="min-h-[40px] px-3.5 rounded-xl bg-[#FBF3E6] border border-[#7B3519]/40 text-xs font-semibold text-[#7B3519] flex items-center gap-1.5 cursor-pointer"
-                        >
-                          <KeyRound className="w-3.5 h-3.5" />
-                          <span>Set Password</span>
-                        </button>
+                        {member.role === 'cashier' ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setResetTargetId(isResettingThis ? null : member.id);
+                              setResetPasswordValue('');
+                            }}
+                            className="min-h-[40px] px-3.5 rounded-xl bg-[#FBF3E6] border border-[#7B3519]/40 text-xs font-semibold text-[#7B3519] flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <KeyRound className="w-3.5 h-3.5" />
+                            <span>Set Password</span>
+                          </button>
+                        ) : (
+                          <span className="min-h-[36px] px-3 rounded-xl bg-[#FBF3E6] border border-[#7B3519]/30 text-xs font-semibold text-[#7B3519] flex items-center">
+                            Google Sign-In
+                          </span>
+                        )}
 
                         {!isSelf && (
                           <button

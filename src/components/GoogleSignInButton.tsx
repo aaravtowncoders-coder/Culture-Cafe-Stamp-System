@@ -69,6 +69,7 @@ interface GoogleSignInButtonProps {
   clientId: string | null;
   label: string;
   buttonText?: 'signin_with' | 'signup_with' | 'continue_with';
+  showDivider?: boolean;
   disabled?: boolean;
   onCredential: (idToken: string) => Promise<void>;
   onError: (message: string) => void;
@@ -102,6 +103,7 @@ export const GoogleSignInButton: React.FC<GoogleSignInButtonProps> = ({
   clientId,
   label,
   buttonText = 'continue_with',
+  showDivider = true,
   disabled = false,
   onCredential,
   onError,
@@ -162,13 +164,15 @@ export const GoogleSignInButton: React.FC<GoogleSignInButtonProps> = ({
 
   return (
     <div className="space-y-2.5">
-      <div className="relative flex items-center py-1">
-        <div className="flex-grow border-t border-[#E6C9A0]" />
-        <span className="mx-3 shrink-0 text-[11px] font-semibold uppercase tracking-wider text-[#7B3519]">
-          Or
-        </span>
-        <div className="flex-grow border-t border-[#E6C9A0]" />
-      </div>
+      {showDivider && (
+        <div className="relative flex items-center py-1">
+          <div className="flex-grow border-t border-[#E6C9A0]" />
+          <span className="mx-3 shrink-0 text-[11px] font-semibold uppercase tracking-wider text-[#7B3519]">
+            Or
+          </span>
+          <div className="flex-grow border-t border-[#E6C9A0]" />
+        </div>
+      )}
 
       {clientId ? (
         <div className={disabled ? 'opacity-60 pointer-events-none' : ''}>
